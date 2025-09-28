@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Neon Gemi Montajı Oyunu</title>
+<style>
+:root{
+    --bg:#0b0f26; --panel:#141a3f; --panel2:#192159; --ink:#eef0ff; --muted:#a9add6;
+    --accent:#6c5dd3; --gold:#ffde59; --good:#2ecc71; --danger:#e74c3c;
+    --ship-color: #59a1ff; --ship-glow: 0 0 12px var(--ship-color);
+}
+*{box-sizing:border-box;user-select:none}
+html,body{
+    height:100%;margin:0;background:var(--bg);color:var(--ink);
+    font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;
+    overflow:hidden;
+}
+#game-container{
+    position:relative;
+    width: 100vw;
+    height: 100vh;
+    background:radial-gradient(circle,var(--panel),var(--bg));
+    border: none;
+    border-radius: 0;
+    box-shadow: inset 0 0 25px rgba(0,0,0,.6);
+    overflow:hidden;
+    display:flex;flex-direction:column;
+}
+.ui-bar{
+    padding:10px 15px;
+    background:rgba(0,0,0,.3);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-shrink:0;
+    border-bottom:2px solid rgba(108,93,211,.3);
+    gap: 15px;
+}
+.ui-left-group, .ui-right-group {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+.ui-right-group {
+    gap: 10px;
+}
+.stats {
+    display: flex;
+    gap: 20px;
+    font-size:clamp(1.2rem, 3vw, 1.6rem);
+    font-weight:700;
+}
+.btn{
+    background:linear-gradient(180deg,var(--accent),#4e42c2);
+    border:1px solid rgba(255,255,255,.15); color:#fff; padding:8px 12px;
+    border-radius:10px; cursor:pointer; font-weight:700; font-size:.9rem;
+    box-shadow:0 5px 15px rgba(0,0,0,.3); transition:transform .1s, box-shadow .2s;
+    display:flex; align-items:center; gap:8px;
+}
+.btn:hover{box-shadow:0 8px 20px rgba(0,0,0,.4); transform:translateY(-1px)}
+.btn:active{transform:scale(.98)}
+.btn.ghost{background:linear-gradient(180deg,#2b2f55,#1d2147)}
+.btn.good{background:linear-gradient(180deg,var(--good),#177845)}
+.icon img{width:20px;height:20px;display:block}
+.info-panel {
+    text-align: center;
+    padding: 6px 12px;
+    background: rgba(0,0,0,0.2);
+    color: var(--gold);
+    font-weight: 700;
+    font-size: 1rem;
+    border-radius: 0 0 12px 12px;
+    box-shadow: 0 5px 10px rgba(0,0,0,.2);
+    margin: 0 auto 10px auto;
+    width: max-content;
+    flex-shrink: 0;
+    text-shadow: 0 0 5px rgba(255,222,89,.5);
+}
+#game-area {
+    flex-grow: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(30px, 5vw, 60px);
+    padding: clamp(10px, 2vw, 20px);
+    min-height: 0;
+}
+#ship-outline {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    max-width: 450px;
+    max-height: 450px;
+    aspect-ratio: 1/1;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    grid-template-areas: 
+        ". cockpit cockpit ."
+        "wing-left body body wing-right"
+        "wing-left body body wing-right"
+        ". engine engine .";
+}
+#parts-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    width: 200px;
+    height: 100%;
+    max-height: 450px;
+    padding: 20px;
+    background: rgba(0,0,0,0.2);
+    border-radius: 12px;
+}
+.part-slot {
+    border: 3px dashed var(--panel2);
+    border-radius: 8px;
+    margin: 2px;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+.part-slot.over {
+    border-color: var(--gold);
+    background-color: rgba(255,222,89,0.1);
+}
+.part-slot.filled {
+    border-color: var(--ship-color);
+    background-color: rgba(89, 161, 255, 0.1);
+    box-shadow: inset var(--ship-glow);
+}
+.part-slot.shake {
+    animation: shake 0.4s;
+}
+@keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-8px); }
+    75% { transform: translateX(8px); }
+}
+/* Grid Alan Atamaları */
+.part-slot[data-part="cockpit"] { grid-area: cockpit; }
+.part-slot[data-part="body"] { grid-area: body; }
+.part-slot[data-part="wing-left"] { grid-area: wing-left; }
+.part-slot[data-part="wing-right"] { grid-area: wing-right; }
+.part-slot[data-part="engine"] { grid-area: engine; }
+
+/* Parça Stilleri */
+.ship-part {
+    position: relative;
+    width: 150px;
+    height: 60px;
+    cursor: grab;
+    transition: opacity 0.2s, transform 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ship-color);
+    font-weight: bold;
+}
+.ship-part.dragging {
+    opacity: 0.5;
+    cursor: grabbing;
+    transform: scale(1.1);
+}
+.ship-part.placed {
+    display: none;
+}
+.part-cockpit { border-radius: 50% 50% 0 0; border: 3px solid currentColor; border-bottom: none; }
+.part-body { border-radius: 8px; border: 3px solid currentColor; height: 120px; }
+.part-wing-left { border-radius: 50% 0 0 50%; border: 3px solid currentColor; border-right: none; }
+.part-wing-right { border-radius: 0 50% 50% 0; border: 3px solid currentColor; border-left: none; }
+.part-engine { border-radius: 0 0 8px 8px; border: 3px solid currentColor; border-top: none; background: radial-gradient(ellipse at top, var(--danger), transparent 70%);}
+
+.modal{ position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(11,15,38,.7); backdrop-filter:blur(8px); z-index:1000}
+.modal.active{display:flex}
+.modal-content{
+    position: relative;
+    background:linear-gradient(160deg,var(--panel),var(--panel2));
+    border:1px solid var(--accent); padding:30px 40px; border-radius:16px;
+    max-width:520px; width:90%; text-align:center; box-shadow:0 10px 50px rgba(0,0,0,.5);
+}
+.modal-content h2{margin:0 0 10px;font-size:2rem;color:var(--gold)}
+.modal-content p{color:var(--muted);font-size:1.05rem; line-height: 1.6;}
+.pass-box{
+    display:flex; gap:12px; align-items:center; justify-content:center; margin:20px 0;
+    background:rgba(0,0,0,.3); padding:10px 12px; border-radius:12px;
+}
+.pass{font-size:1.15rem;font-weight:900;color:var(--gold);letter-spacing:2px;text-shadow:0 0 8px var(--gold)}
+.close-modal-btn {
+    position: absolute;
+    top: 10px;
+    right: 15px;
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 2rem;
+    font-weight: bold;
+    cursor: pointer;
+    line-height: 1;
+    padding: 0;
+    transition: color 0.2s ease, transform 0.2s ease;
+}
+.close-modal-btn:hover {
+    color: var(--ink);
+    transform: scale(1.1);
+}
+</style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="ui-bar">
+        <div class="ui-left-group">
+             <div class="stats">
+                <div id="moves-display">Hamle: 0</div>
+            </div>
+        </div>
+        <div class="ui-right-group">
+            <button class="btn good" id="start-btn">YENİDEN BAŞLA</button>
+            <button id="ui-fullscreen-btn" class="btn ghost" title="Tam Ekran Modu">
+                <span class="icon">
+                    <img id="icon-expand" src="https://raw.githubusercontent.com/erhan3861/Maze-oyunu/main/maximize.png" alt="Tam Ekran Yap"/>
+                    <img id="icon-compress" src="https://raw.githubusercontent.com/erhan3861/Maze-oyunu/main/minimize.png" alt="Tam Ekrandan Çık" style="display:none;"/>
+                </span>
+            </button>
+        </div>
+    </div>
+    <div class="info-panel">
+       Gemi parçalarını sağdaki hangardan alıp soldaki şemaya doğru şekilde monte edin.
+    </div>
+    <div id="game-area">
+        <div id="ship-outline"></div>
+        <div id="parts-container"></div>
+    </div>
+</div>
+
+<div id="start-modal" class="modal active">
+    <div class="modal-content">
+        <button id="close-start-modal-btn" class="close-modal-btn" title="Kapat">&times;</button>
+        <h2>Neon Gemi Montajı</h2>
+        <p>Dağınık haldeki gemi parçalarını doğru yerlerine sürükleyerek uzay gemisini uçuşa hazır hale getir!</p>
+        <button id="start-btn-2" class="btn good" style="margin-top: 15px; padding: 12px 20px; font-size: 1rem;">MONTAJA BAŞLA</button>
+    </div>
+</div>
+
+<div id="end-modal" class="modal">
+    <div class="modal-content">
+        <button id="close-end-modal-btn" class="close-modal-btn" title="Kapat">&times;</button>
+        <h2 id="end-title">🎉 Montaj Tamamlandı!</h2>
+        <p id="end-score">Gemiyi 0 hamlede monte ettin.</p>
+        <div id="password-section" style="display:none;">
+            <p>Bölüm şifreniz:</p>
+            <div class="pass-box">
+                <span id="password" class="pass">—</span>
+                <button id="copy-btn" class="btn">Kopyala</button>
+            </div>
+        </div>
+        <p style="color:var(--muted); font-size: 0.9rem; margin-top: 15px;">Yeni bir gemi için <b>YENİDEN BAŞLA</b> butonunu kullan.</p>
+    </div>
+</div>
+
+<script>
+'use strict';
+
+const startModal = document.getElementById('start-modal');
+const endModal = document.getElementById('end-modal');
+const startBtn = document.getElementById('start-btn');
+const startBtn2 = document.getElementById('start-btn-2');
+const closeStartModalBtn = document.getElementById('close-start-modal-btn');
+const closeEndModalBtn = document.getElementById('close-end-modal-btn');
+
+const movesDisplay = document.getElementById('moves-display');
+const endScore = document.getElementById('end-score');
+const passwordSection = document.getElementById('password-section');
+const passwordDisplay = document.getElementById('password');
+const copyBtn = document.getElementById('copy-btn');
+const uiFullscreenBtn = document.getElementById('ui-fullscreen-btn');
+const iconExpand = document.getElementById('icon-expand');
+const iconCompress = document.getElementById('icon-compress');
+const shipOutline = document.getElementById('ship-outline');
+const partsContainer = document.getElementById('parts-container');
+
+const PASSWORD_KEY = 'SHIP-BUILDER-NEON-2025';
+const PARTS = [
+    { id: 'cockpit', name: 'Kokpit' },
+    { id: 'body', name: 'Gövde' },
+    { id: 'wing-left', name: 'Sol Kanat' },
+    { id: 'wing-right', name: 'Sağ Kanat' },
+    { id: 'engine', name: 'Motor' }
+];
+
+let moves = 0;
+let correctParts = 0;
+
+function shuffle(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
+}
+
+function createShipGame() {
+    shipOutline.innerHTML = '';
+    partsContainer.innerHTML = '';
+    moves = 0;
+    correctParts = 0;
+    movesDisplay.textContent = `Hamle: ${moves}`;
+
+    const shuffledParts = shuffle([...PARTS]);
+
+    PARTS.forEach(part => {
+        const slot = document.createElement('div');
+        slot.classList.add('part-slot');
+        slot.dataset.part = part.id;
+        shipOutline.appendChild(slot);
+        
+        slot.addEventListener('dragover', handleDragOver);
+        slot.addEventListener('dragleave', handleDragLeave);
+        slot.addEventListener('drop', handleDrop);
+    });
+
+    shuffledParts.forEach((part, index) => {
+        const partElement = document.createElement('div');
+        partElement.classList.add('ship-part', `part-${part.id}`);
+        partElement.id = `part-${index}`;
+        partElement.dataset.part = part.id;
+        partElement.draggable = true;
+        partElement.textContent = part.name;
+        partsContainer.appendChild(partElement);
+
+        partElement.addEventListener('dragstart', handleDragStart);
+        partElement.addEventListener('dragend', handleDragEnd);
+    });
+}
+
+function handleDragStart(e) {
+    e.dataTransfer.setData('sourceId', e.currentTarget.id);
+    e.dataTransfer.setData('partType', e.currentTarget.dataset.part);
+    setTimeout(() => e.currentTarget.classList.add('dragging'), 0);
+}
+
+function handleDragEnd(e) {
+    e.currentTarget.classList.remove('dragging');
+}
+
+function handleDragOver(e) {
+    e.preventDefault();
+    if (e.currentTarget.classList.contains('part-slot') && !e.currentTarget.classList.contains('filled')) {
+        e.currentTarget.classList.add('over');
+    }
+}
+
+function handleDragLeave(e) {
+    e.currentTarget.classList.remove('over');
+}
+
+function handleDrop(e) {
+    e.preventDefault();
+    const slot = e.currentTarget;
+    slot.classList.remove('over');
+
+    if (slot.classList.contains('filled')) return;
+
+    const sourceId = e.dataTransfer.getData('sourceId');
+    const partType = e.dataTransfer.getData('partType');
+    const sourceElement = document.getElementById(sourceId);
+
+    moves++;
+    movesDisplay.textContent = `Hamle: ${moves}`;
+
+    if (slot.dataset.part === partType) {
+        slot.classList.add('filled');
+        const newPart = sourceElement.cloneNode(true);
+        newPart.classList.remove('dragging');
+        newPart.style.width = '100%';
+        newPart.style.height = '100%';
+        slot.appendChild(newPart);
+
+        sourceElement.classList.add('placed');
+        
+        correctParts++;
+        if (correctParts === PARTS.length) {
+            endGame(true);
+        }
+    } else {
+        slot.classList.add('shake');
+        setTimeout(() => slot.classList.remove('shake'), 400);
+    }
+}
+
+function startGame() {
+    startModal.classList.remove('active');
+    endModal.classList.remove('active');
+    createShipGame();
+}
+
+function endGame(isWin) {
+    if (isWin) {
+        endScore.textContent = `Gemiyi ${moves} hamlede başarıyla monte ettin.`;
+        passwordSection.style.display = 'block';
+        passwordDisplay.textContent = PASSWORD_KEY;
+    }
+    endModal.classList.add('active');
+}
+
+function toggleFullscreen(){
+    if (!document.fullscreenElement){
+        document.documentElement.requestFullscreen().catch(err=>alert(`Tam ekran başlatılamadı: ${err.message}`));
+    } else if (document.exitFullscreen){
+        document.exitFullscreen();
+    }
+}
+
+function updateFullscreenIcon(){
+    const on = !!document.fullscreenElement;
+    iconExpand.style.display = on ? 'none':'block';
+    iconCompress.style.display = on ? 'block':'none';
+}
+
+uiFullscreenBtn.addEventListener('click', toggleFullscreen);
+document.addEventListener('fullscreenchange', updateFullscreenIcon);
+
+copyBtn.addEventListener('click', async ()=>{
+    const t = passwordDisplay.textContent.trim();
+    if (!t || t==='—') return;
+    try{ await navigator.clipboard.writeText(t); copyBtn.textContent='✅ Kopyalandı'; }
+    catch{ copyBtn.textContent='❌ Hata'; }
+    setTimeout(()=> copyBtn.textContent='Kopyala', 1500);
+});
+
+closeStartModalBtn.addEventListener('click', () => startModal.classList.remove('active'));
+closeEndModalBtn.addEventListener('click', () => endModal.classList.remove('active'));
+startModal.addEventListener('click', (e) => {
+    if (e.target === startModal) startModal.classList.remove('active');
+});
+endModal.addEventListener('click', (e) => {
+    if (e.target === endModal) endModal.classList.remove('active');
+});
+
+startBtn.addEventListener('click', startGame);
+startBtn2.addEventListener('click', startGame);
+
+</script>
+</body>
+</html>
